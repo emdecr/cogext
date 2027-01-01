@@ -14,7 +14,7 @@
 // JavaScript runs — jarring for dark mode users.
 // ============================================================================
 
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -31,6 +31,19 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "CogExt",
   description: "Your personal cognition extension",
+};
+
+export const viewport: Viewport = {
+  // Use the whole screen, including behind the notch and home bar. Anything at
+  // a screen edge then needs its own padding: see SAFE AREAS in globals.css.
+  viewportFit: "cover",
+  // Status bar / browser chrome color: the pages' gray-50 and gray-950.
+  // This follows the phone's light/dark setting, not the in-app toggle, which
+  // lives in localStorage where the server can't see it.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f9fafb" },
+    { media: "(prefers-color-scheme: dark)", color: "#030712" },
+  ],
 };
 
 // This script runs inline in <head> before the page renders.

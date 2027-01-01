@@ -29,18 +29,14 @@
 import { cookies } from "next/headers";
 import { createToken, verifyToken, type JwtPayload } from "./jwt";
 import { logAuthEventFromHeaders } from "./auth-log";
+import {
+  SESSION_COOKIE,
+  SESSION_COOKIE_OPTIONS,
+  SESSION_TTL_SECONDS,
+} from "./session-cookie";
 
-// The name of the cookie in the browser. You'd see this in
-// DevTools → Application → Cookies.
-const COOKIE_NAME = "cogext-session";
-
-// 7 days in seconds. Must match the JWT expiry in jwt.ts.
-// The cookie expiry and JWT expiry serve different purposes:
-//   - Cookie maxAge: when the BROWSER deletes the cookie
-//   - JWT exp: when the SERVER rejects the token
-// We keep them in sync so the cookie doesn't outlive the token
-// (which would cause confusing "logged out" experiences).
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
+// Cookie name, lifetime and settings live in session-cookie.ts, because the
+// proxy needs them too and can't import this file.
 
 /**
  * Create a session for a user — generates a JWT and sets it as a cookie.
@@ -58,12 +54,11 @@ export async function setSession(userId: string): Promise<void> {
   // server actions, and route handlers.
   const cookieStore = await cookies();
 
-  cookieStore.set(COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",  // HTTPS only in prod
-    sameSite: "lax",
-    path: "/",
-    maxAge: COOKIE_MAX_AGE,
+  // maxAge (when the BROWSER drops the cookie) matches the token's own expiry
+  // (when the SERVER rejects it), so the cookie never outlives the token.
+  cookieStore.set(SESSION_COOKIE, token, {
+    ...SESSION_COOKIE_OPTIONS,
+    maxAge: SESSION_TTL_SECONDS,
   });
 }
 
@@ -79,7 +74,7 @@ export async function setSession(userId: string): Promise<void> {
  */
 export async function getSession(): Promise<JwtPayload | null> {
   const cookieStore = await cookies();
-  const cookie = cookieStore.get(COOKIE_NAME);
+  const cookie = cookieStore.get(SESSION_COOKIE);
 
   // No cookie = not logged in.
   if (!cookie?.value) return null;
@@ -104,7 +99,7 @@ export async function clearSession(): Promise<void> {
   // Capture who's logging out — read the (still-present) cookie before we
   // delete it so the auth log has a userId. Best-effort; logAuthEvent* never
   // throws, so this can't block logout.
-  const cookie = cookieStore.get(COOKIE_NAME);
+  const cookie = cookieStore.get(SESSION_COOKIE);
   if (cookie?.value) {
     const payload = verifyToken(cookie.value);
     if (payload) {
@@ -114,5 +109,5 @@ export async function clearSession(): Promise<void> {
 
   // .delete() tells the browser to remove the cookie.
   // Under the hood, it sets the cookie with maxAge=0.
-  cookieStore.delete(COOKIE_NAME);
+  cookieStore.delete(SESSION_COOKIE);
 }

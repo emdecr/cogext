@@ -151,6 +151,10 @@ npm run test:coverage
 
 ## Deployment
 
+### On the iPhone
+
+Open your site in Safari, log in, then **Share → Add to Home Screen**. The icon opens a full-screen **Quick add** page for notes, links and quotes. Expect to log in once inside the installed app; after that you stay logged in for 30 days from your last visit (up to 180 days). It needs a connection: if a save fails, your draft is kept.
+
 ### VPS with Docker Compose
 
 ```bash

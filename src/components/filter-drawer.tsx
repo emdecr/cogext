@@ -121,7 +121,7 @@ export default function FilterDrawer({
 
       {/* ---- Drawer panel ---- */}
       <div
-        className={`fixed right-0 top-0 z-50 flex h-full w-80 flex-col bg-white shadow-xl transition-transform duration-200 ease-in-out dark:bg-gray-900 ${
+        className={`fixed right-0 top-0 z-50 flex h-full w-80 flex-col pt-safe pr-safe pb-safe bg-white shadow-xl transition-transform duration-200 ease-in-out dark:bg-gray-900 ${
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >

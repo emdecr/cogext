@@ -70,7 +70,7 @@ export default async function DashboardPage() {
   const showAdminLink = isAdminEmail(user.email, config.admin.emails);
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 dark:bg-gray-950 md:p-8">
+    <div className="min-h-page bg-gray-50 p-4 dark:bg-gray-950 md:p-8">
       <div className="mx-auto max-w-6xl">
         {/* ---- Header ---- */}
         <div className="mb-6 space-y-4">
@@ -81,21 +81,31 @@ export default async function DashboardPage() {
               Dashboard
             </h1>
 
-            {/* Logout — using a server action inline */}
-            <form
-              action={async () => {
-                "use server";
-                await clearSession();
-                redirect("/login");
-              }}
-            >
-              <button
-                type="submit"
+            <div className="flex items-center gap-2">
+              {/* Quick add — the page the home screen app opens on. */}
+              <Link
+                href="/quick"
                 className="rounded-md bg-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
               >
-                Log out
-              </button>
-            </form>
+                Quick add
+              </Link>
+
+              {/* Logout — using a server action inline */}
+              <form
+                action={async () => {
+                  "use server";
+                  await clearSession();
+                  redirect("/login");
+                }}
+              >
+                <button
+                  type="submit"
+                  className="rounded-md bg-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                >
+                  Log out
+                </button>
+              </form>
+            </div>
           </div>
 
           {/* Toolbar row — record count + keyboard hints on the left, icon
@@ -201,7 +211,7 @@ export default async function DashboardPage() {
             Starts as a "+" button, expands into the full form on click.
             Hidden while the chat sidebar is open (it sets data-chat-open
             on <body>) so it doesn't cover the chat input. */}
-        <div className="fixed bottom-4 right-4 z-50 md:bottom-8 md:right-8 in-data-chat-open:hidden">
+        <div className="fixed bottom-[calc(1rem+var(--safe-bottom))] right-[calc(1rem+var(--safe-right))] z-50 md:bottom-[calc(2rem+var(--safe-bottom))] md:right-[calc(2rem+var(--safe-right))] in-data-chat-open:hidden">
           <CreateRecordForm />
         </div>
 
