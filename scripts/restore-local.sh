@@ -89,6 +89,18 @@ if [[ ! -f "$POSTGRES_DUMP" ]]; then
   exit 1
 fi
 
+# Check the files before changing anything. pg_dump's last lines say "database
+# dump complete"; if they're missing, the dump was interrupted.
+if ! gunzip -c "$POSTGRES_DUMP" | tail -n 10 | grep "database dump complete" >/dev/null; then
+  echo "❌ Postgres dump is damaged or incomplete: $POSTGRES_DUMP"
+  exit 1
+fi
+if [[ "$DB_ONLY" == false && ! -f "$MINIO_BACKUP" ]]; then
+  echo "❌ MinIO tar not found: $MINIO_BACKUP"
+  echo "   (Run with --db-only to skip images, or download the full backup.)"
+  exit 1
+fi
+
 # --- Confirm ----------------------------------------------------------------
 echo "============================================================"
 echo "⚠️  LOCAL RESTORE — CogExt dev"
@@ -106,28 +118,42 @@ read -r CONFIRM
 echo ""
 echo "🔄 [1/3] Restoring Postgres..."
 
-# Kick out active connections (the dev server may be attached) so DROPs don't block.
-docker compose exec -T db \
-  psql --username="$PG_USER" --dbname=postgres \
-    --command="SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$PG_DB' AND pid <> pg_backend_pid();" \
-  >/dev/null
+# Same approach as restore.sh (see the comments there): load the dump into a new
+# database, and replace the current one only if all of it loaded.
+RESTORE_DB="${PG_DB}_restore"
 
-# The dump was made with --clean --if-exists, so it drops+recreates as it goes.
-gunzip -c "$POSTGRES_DUMP" \
-  | docker compose exec -T db \
-      psql --username="$PG_USER" --dbname="$PG_DB" --single-transaction --quiet
+admin_sql() {
+  docker compose exec -T db \
+    psql --username="$PG_USER" --dbname=postgres \
+      --set=ON_ERROR_STOP=1 --quiet --command="$1"
+}
+
+load_dump() {
+  admin_sql "DROP DATABASE IF EXISTS \"$RESTORE_DB\" WITH (FORCE)" &&
+  admin_sql "CREATE DATABASE \"$RESTORE_DB\" TEMPLATE template0" &&
+  gunzip -c "$POSTGRES_DUMP" |
+    docker compose exec -T db \
+      psql --username="$PG_USER" --dbname="$RESTORE_DB" \
+        --set=ON_ERROR_STOP=1 --single-transaction --quiet --output=/dev/null
+}
+
+if ! load_dump; then
+  echo "❌ The backup didn't load (see the error above). Your local data is unchanged."
+  exit 1
+fi
+
+# Swap. FORCE disconnects anything still attached, like the dev server.
+admin_sql "DROP DATABASE IF EXISTS \"$PG_DB\" WITH (FORCE)"
+if ! admin_sql "ALTER DATABASE \"$RESTORE_DB\" RENAME TO \"$PG_DB\""; then
+  echo "❌ The backup loaded, but is still named $RESTORE_DB. Rename it to $PG_DB by hand."
+  exit 1
+fi
 echo "   ✅ Postgres restored."
 
 # --- Step 2: MinIO ----------------------------------------------------------
 if [[ "$DB_ONLY" == false ]]; then
   echo ""
   echo "🗄️  [2/3] Restoring MinIO files..."
-
-  if [[ ! -f "$MINIO_BACKUP" ]]; then
-    echo "❌ MinIO tar not found: $MINIO_BACKUP"
-    echo "   (Run with --db-only to skip images, or download the full backup.)"
-    exit 1
-  fi
 
   # Stop MinIO so we can safely replace the volume contents.
   docker compose stop minio >/dev/null
@@ -182,10 +208,12 @@ echo "   ✅ image_path rewritten."
 # `ALTER TYPE ... ADD VALUE` (enum additions), the runtime migrator handles them.
 echo ""
 echo "🧬 [4/4] Applying migrations newer than the backup..."
-if node scripts/migrate.mjs; then
+# DATABASE_URL comes from .env, unless it's already set.
+if node --env-file-if-exists=.env scripts/migrate.mjs; then
   echo "   ✅ migrations up to date."
 else
-  echo "   ⚠️  Migration failed — inspect the error above and finish by hand."
+  echo "❌ The backup was restored, but newer migrations failed (see the error above)."
+  exit 1
 fi
 
 echo ""
