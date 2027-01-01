@@ -33,6 +33,7 @@
 // ============================================================================
 
 import jwt from "jsonwebtoken";
+import { SESSION_TTL_SECONDS } from "./session-cookie";
 
 // The secret key used to sign and verify tokens.
 // This MUST be a long, random string in production.
@@ -49,35 +50,38 @@ if (!JWT_SECRET) {
   );
 }
 
-// How long a token stays valid before the user has to log in again.
-// "7d" = 7 days. After that, the token's `exp` claim will be in the
-// past and verifyToken() will reject it.
-//
-// Shorter = more secure (less time for a stolen token to be useful).
-// Longer = better UX (user doesn't have to re-login constantly).
-// 7 days is a common balance for a personal app.
-const TOKEN_EXPIRY = "7d";
+// Tokens last SESSION_TTL_SECONDS. After that, the token's `exp` claim is in
+// the past and verifyToken() rejects it. The proxy re-issues the token as you
+// use the app, up to SESSION_MAX_SECONDS after login. See session-cookie.ts.
 
 // The shape of the data we store in the JWT payload.
 // This is what we get back when we verify a token.
 export interface JwtPayload {
   userId: string;
+  // When the user actually logged in (Unix seconds). Renewals copy it, so the
+  // 180-day cap counts from login and not from the latest renewal. Missing on
+  // tokens issued before sliding sessions existed.
+  loginAt?: number;
 }
 
 /**
- * Create a signed JWT containing the user's ID.
+ * Create a signed JWT containing the user's ID and the login time (now).
  * Call this after successful login or registration.
  *
  * @example
  *   const token = createToken({ userId: user.id });
  *   // Set this token as an HTTP-only cookie
  */
-export function createToken(payload: JwtPayload): string {
+export function createToken(payload: { userId: string }): string {
   // jwt.sign() does three things:
   //   1. Creates the header (algorithm + type)
   //   2. Encodes the payload (our data + expiration time)
   //   3. Signs both with our secret key
-  return jwt.sign(payload, JWT_SECRET!, { expiresIn: TOKEN_EXPIRY });
+  return jwt.sign(
+    { ...payload, loginAt: Math.floor(Date.now() / 1000) },
+    JWT_SECRET!,
+    { expiresIn: SESSION_TTL_SECONDS }, // a number means seconds
+  );
 }
 
 /**

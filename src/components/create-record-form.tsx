@@ -386,7 +386,7 @@ export default function CreateRecordForm() {
             scroll a focused input above the on-screen keyboard, and gives the
             body room so the two-column layout can stack. Switches to a centered
             floating card only at lg (≥1024px: iPad landscape + desktop). */}
-        <Dialog.Content className="fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-xl focus:outline-none animate-[scaleFadeIn_200ms_ease-out] dark:bg-gray-900 lg:inset-auto lg:left-1/2 lg:top-1/2 lg:h-[90dvh] lg:w-[90vw] lg:max-w-6xl lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-xl">
+        <Dialog.Content className="fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden max-lg:pt-safe max-lg:pr-safe max-lg:pb-safe max-lg:pl-safe bg-white shadow-xl focus:outline-none animate-[scaleFadeIn_200ms_ease-out] dark:bg-gray-900 lg:inset-auto lg:left-1/2 lg:top-1/2 lg:h-[90dvh] lg:w-[90vw] lg:max-w-6xl lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-xl">
           <form onSubmit={handleSubmit} className="flex h-full flex-col">
             {/* ---- Header ---- */}
             <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700">

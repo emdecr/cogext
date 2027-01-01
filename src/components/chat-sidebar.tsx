@@ -212,7 +212,7 @@ export default function ChatSidebar({ isOpen, onClose }: ChatSidebarProps) {
           - Desktop: 400px (w-[400px])
           The transition matches FilterDrawer for consistency. */}
       <div
-        className={`fixed right-0 top-0 z-50 flex h-full w-full flex-col bg-white shadow-xl transition-transform duration-200 ease-in-out sm:w-[400px] dark:bg-gray-900 ${
+        className={`fixed right-0 top-0 z-50 flex h-full w-full flex-col pt-safe pr-safe pb-safe bg-white shadow-xl transition-transform duration-200 ease-in-out sm:w-[400px] dark:bg-gray-900 ${
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >

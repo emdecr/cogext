@@ -4,15 +4,17 @@
 //
 // Very similar to the register page. The main differences:
 //   1. Calls /api/auth/login instead of /api/auth/register
-//   2. Supports a "redirect" query param — if middleware redirected the
-//      user here from a protected page, we send them back to that page
-//      after successful login instead of always going to /dashboard.
+//   2. Supports a "redirect" query param: where to go after login, instead
+//      of /dashboard. The home screen app opens /login?redirect=/quick
+//      (see public/app.webmanifest).
 // ============================================================================
 
 "use client";
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { safeRedirectPath } from "@/lib/auth/safe-redirect";
+import { loadDraft } from "@/lib/quick-draft";
 
 export default function LoginPage() {
   return (
@@ -56,8 +58,8 @@ function LoginForm() {
       }
 
       // Redirect to where the user was trying to go, or dashboard
-      // as the default. The "redirect" param is set by middleware
-      // when it redirects an unauthenticated user to /login.
+      // as the default. safeRedirectPath() only allows paths on this site:
+      // the param comes from the URL, so a crafted link could set it.
       //
       // Deliberately DO NOT clear `loading` here. router.push() only
       // *starts* the client navigation and returns immediately; if we
@@ -65,8 +67,12 @@ function LoginForm() {
       // flashes the login inputs before the dashboard finishes loading.
       // Leaving loading=true keeps the spinner up until this page is
       // replaced by the destination.
-      const redirectTo = searchParams.get("redirect") || "/dashboard";
-      router.push(redirectTo);
+      //
+      // No param but an unsaved draft on /quick means the session ran out
+      // mid-save (server actions redirect to plain /login), so go back to it.
+      const requested =
+        searchParams.get("redirect") ?? (loadDraft() ? "/quick" : null);
+      router.push(safeRedirectPath(requested));
     } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);

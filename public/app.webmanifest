@@ -1,0 +1,14 @@
+{
+  "name": "CogExt",
+  "short_name": "CogExt",
+  "description": "Your personal cognition extension",
+  "start_url": "/login?redirect=/quick",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f9fafb",
+  "theme_color": "#f9fafb",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/apple-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

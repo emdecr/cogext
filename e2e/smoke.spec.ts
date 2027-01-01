@@ -37,3 +37,32 @@ test("an arbitrary path redirects to the dead-end when logged out", async ({
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/nothing-to-see-here$/);
 });
+
+test("the capture page is hidden when logged out, and the dead end gives nothing away", async ({
+  page,
+}) => {
+  await page.goto("/quick");
+  await expect(page).toHaveURL(/\/nothing-to-see-here$/);
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
+  await expect(
+    page.locator('meta[name="apple-mobile-web-app-title"]')
+  ).toHaveCount(0);
+});
+
+test("the home screen app opens on the login form when logged out", async ({
+  page,
+  request,
+}) => {
+  const manifest = await request.get("/app.webmanifest");
+  expect(manifest.headers()["content-type"]).toContain("manifest+json");
+  const { start_url, icons } = await manifest.json();
+
+  await page.goto(start_url);
+  await expect(
+    page.getByRole("heading", { name: /welcome back/i })
+  ).toBeVisible();
+
+  for (const icon of icons) {
+    expect((await request.get(icon.src)).ok()).toBe(true);
+  }
+});

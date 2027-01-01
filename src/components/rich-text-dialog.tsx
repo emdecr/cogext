@@ -115,7 +115,7 @@ export default function RichTextDialog({
               e.stopPropagation();
               if (isInRecordPicker(e.target)) e.preventDefault();
             }}
-            className="fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-xl focus:outline-none animate-[scaleFadeIn_200ms_ease-out] dark:bg-gray-900 lg:inset-auto lg:left-1/2 lg:top-1/2 lg:h-[85dvh] lg:w-[90vw] lg:max-w-3xl lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-xl"
+            className="fixed inset-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden max-lg:pt-safe max-lg:pr-safe max-lg:pb-safe max-lg:pl-safe bg-white shadow-xl focus:outline-none animate-[scaleFadeIn_200ms_ease-out] dark:bg-gray-900 lg:inset-auto lg:left-1/2 lg:top-1/2 lg:h-[85dvh] lg:w-[90vw] lg:max-w-3xl lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-xl"
           >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-800">
