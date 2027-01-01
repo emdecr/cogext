@@ -2,10 +2,17 @@
 // QUICK CAPTURE: TEXT RULES
 // ============================================================================
 //
-// The pure parts of the /quick page: what type is this text, and how does a
-// pasted link split into a URL and a comment. No React and no I/O, so it's
-// unit-tested directly (quick-capture.test.ts).
+// The pure parts of quick capture, shared by the /quick page and the Shortcuts
+// endpoint (/api/capture): what type is this text, how does a pasted link split
+// into a URL and a comment, and what does a saved link contain. No React and no
+// I/O, so it's unit-tested directly (quick-capture.test.ts).
 // ============================================================================
+
+import type { UrlMetadata } from "@/lib/url-metadata-parse";
+import {
+  MAX_TEXT_LENGTH,
+  type CreateRecordInput,
+} from "@/lib/validations/records";
 
 export const QUICK_TYPES = ["note", "link", "quote"] as const;
 export type QuickType = (typeof QUICK_TYPES)[number];
@@ -78,4 +85,22 @@ export function splitLinkText(
 
   const comment = (before + after).replace(/[ \t]+/g, " ").trim();
   return { url, comment };
+}
+
+/** The record for a link, from its URL, what the lookup found and a comment. */
+export function linkRecord(
+  url: string,
+  meta: UrlMetadata,
+  comment?: string,
+): CreateRecordInput {
+  return {
+    type: "link",
+    title: meta.title || undefined,
+    // Content is required, so fall back to something that's always there. It
+    // also has a maximum, and a page can put anything in its description: cut
+    // it rather than fail on text the user never sees.
+    content: (meta.description || meta.title || url).slice(0, MAX_TEXT_LENGTH),
+    sourceUrl: url,
+    note: comment || undefined,
+  };
 }

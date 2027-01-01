@@ -23,6 +23,9 @@ export const AUTH_EVENT_TYPES: readonly AuthEventType[] = [
   "register",
   "register_blocked",
   "logout",
+  "device_key_created",
+  "device_key_revoked",
+  "capture_rejected",
 ];
 
 export const AUTH_EVENT_LABELS: Record<
@@ -34,6 +37,9 @@ export const AUTH_EVENT_LABELS: Record<
   register: { label: "Registered", color: "green" },
   register_blocked: { label: "Blocked signup", color: "amber" },
   logout: { label: "Logout", color: "gray" },
+  device_key_created: { label: "Device key made", color: "green" },
+  device_key_revoked: { label: "Device key revoked", color: "gray" },
+  capture_rejected: { label: "Bad device key", color: "red" },
 };
 
 export type AuthLogParams = { page: number; type: AuthEventType | null };

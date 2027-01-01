@@ -38,6 +38,13 @@ export default async function QuickPage() {
         </div>
 
         <QuickCapture userId={session.userId} />
+
+        <p className="mt-8 text-sm text-gray-500 dark:text-gray-400">
+          Save from other apps or with Siri:{" "}
+          <Link href="/devices" className="underline">
+            set up Shortcuts
+          </Link>
+        </p>
       </div>
 
       {/* The full form, in the same spot as on the dashboard. */}

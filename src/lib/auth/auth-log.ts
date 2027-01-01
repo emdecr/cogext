@@ -29,7 +29,10 @@ export type AuthEventType =
   | "login_failure"
   | "register"
   | "register_blocked"
-  | "logout";
+  | "logout"
+  | "device_key_created"
+  | "device_key_revoked"
+  | "capture_rejected";
 
 type EventDetails = {
   // The email involved. For login_failure this is the ATTEMPTED email, which

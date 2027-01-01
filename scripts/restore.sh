@@ -16,7 +16,7 @@
 #
 # What this does:
 #   1. Stops the app container (keeps DB and MinIO running)
-#   2. Drops and recreates the Postgres database from the SQL dump
+#   2. Loads the SQL dump into a new database, then swaps it in for the old one
 #   3. Restores MinIO files from the tar archive
 #   4. Restarts the app
 #
@@ -69,6 +69,30 @@ else
   exit 1
 fi
 
+# Check both files before changing anything, so a missing or cut-off backup can't
+# leave us half restored. pg_dump's last lines say "database dump complete"; if
+# they're missing, the dump was interrupted. (Reading to the end also makes
+# gunzip verify the file.)
+POSTGRES_DUMP="$BACKUP_DIR/postgres_${TIMESTAMP}.sql.gz"
+MINIO_BACKUP="$BACKUP_DIR/minio_${TIMESTAMP}.tar.gz"
+
+if [[ ! -f "$POSTGRES_DUMP" ]]; then
+  echo "❌ Postgres dump not found: $POSTGRES_DUMP"
+  exit 1
+fi
+if [[ ! -f "$MINIO_BACKUP" ]]; then
+  echo "❌ MinIO backup not found: $MINIO_BACKUP"
+  exit 1
+fi
+if ! gunzip -c "$POSTGRES_DUMP" | tail -n 10 | grep "database dump complete" >/dev/null; then
+  echo "❌ Postgres dump is damaged or incomplete: $POSTGRES_DUMP"
+  exit 1
+fi
+if ! gunzip -t "$MINIO_BACKUP"; then
+  echo "❌ MinIO backup is damaged: $MINIO_BACKUP"
+  exit 1
+fi
+
 # =============================================================================
 # CONFIRM
 # =============================================================================
@@ -107,43 +131,54 @@ echo "   ✅ App stopped."
 # =============================================================================
 # We use psql (not pg_restore) because we dumped in plain SQL format.
 #
-# Steps:
-#   a. Drop all connections to the database (can't drop a DB with active connections)
-#   b. Drop and recreate the database
-#   c. Pipe the gunzipped SQL dump into psql
+# The dump goes into a new, empty database beside the live one, which is replaced
+# only once the whole dump has loaded. Restoring straight over the live database
+# fails when it has tables newer than the backup: the dump can't drop a table
+# (e.g. users) that a newer one still references.
 #
-# --single-transaction: wraps the entire restore in one transaction.
-# If any statement fails, the whole restore rolls back cleanly.
-# Without this, a partial restore is worse than no restore.
+# ON_ERROR_STOP=1 matters: without it psql carries on after an error and exits 0,
+# so a restore that did nothing would be reported as a success.
 
 echo ""
 echo "🔄 [2/4] Restoring PostgreSQL..."
 
-POSTGRES_DUMP="$BACKUP_DIR/postgres_${TIMESTAMP}.sql.gz"
+RESTORE_DB="${POSTGRES_DB}_restore"
 
-if [[ ! -f "$POSTGRES_DUMP" ]]; then
-  echo "❌ Postgres dump not found: $POSTGRES_DUMP"
+# Run SQL from the `postgres` database: you can't drop the one you're connected to.
+admin_sql() {
+  docker compose -f "$COMPOSE_FILE" exec -T db \
+    psql --username="$POSTGRES_USER" --dbname=postgres \
+      --set=ON_ERROR_STOP=1 --quiet --command="$1"
+}
+
+load_dump() {
+  # Left over from an earlier failed restore, if it exists.
+  admin_sql "DROP DATABASE IF EXISTS \"$RESTORE_DB\" WITH (FORCE)" &&
+  admin_sql "CREATE DATABASE \"$RESTORE_DB\" TEMPLATE template0" &&
+  gunzip -c "$POSTGRES_DUMP" |
+    docker compose -f "$COMPOSE_FILE" exec -T db \
+      psql \
+        --username="$POSTGRES_USER" \
+        --dbname="$RESTORE_DB" \
+        --set=ON_ERROR_STOP=1 \
+        --single-transaction \
+        --quiet \
+        --output=/dev/null
+}
+
+if ! load_dump; then
+  echo "❌ The backup didn't load (see the error above). Your current data is unchanged."
+  echo "   Restarting the app..."
+  docker compose -f "$COMPOSE_FILE" start app
   exit 1
 fi
 
-# Terminate all active connections to the database.
-# `pg_terminate_backend` is a Postgres function that kicks out connected clients.
-# Required before you can drop or restore into the database.
-docker compose -f "$COMPOSE_FILE" exec -T db \
-  psql \
-    --username="$POSTGRES_USER" \
-    --dbname=postgres \
-    --command="SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$POSTGRES_DB' AND pid <> pg_backend_pid();"
-
-# Restore: pipe the compressed dump into psql.
-# pg_dump --clean included DROP statements, so this handles re-creation.
-gunzip -c "$POSTGRES_DUMP" | \
-  docker compose -f "$COMPOSE_FILE" exec -T db \
-    psql \
-      --username="$POSTGRES_USER" \
-      --dbname="$POSTGRES_DB" \
-      --single-transaction \
-      --quiet
+# Swap. FORCE disconnects anything still using the old database.
+admin_sql "DROP DATABASE IF EXISTS \"$POSTGRES_DB\" WITH (FORCE)"
+if ! admin_sql "ALTER DATABASE \"$RESTORE_DB\" RENAME TO \"$POSTGRES_DB\""; then
+  echo "❌ The backup loaded, but is still named $RESTORE_DB. Rename it to $POSTGRES_DB by hand."
+  exit 1
+fi
 
 echo "   ✅ PostgreSQL restored."
 
@@ -162,13 +197,7 @@ echo "   ✅ PostgreSQL restored."
 echo ""
 echo "🗄️  [3/4] Restoring MinIO files..."
 
-MINIO_BACKUP="$BACKUP_DIR/minio_${TIMESTAMP}.tar.gz"
 MINIO_VOLUME="${COMPOSE_PROJECT}_minio_data"
-
-if [[ ! -f "$MINIO_BACKUP" ]]; then
-  echo "❌ MinIO backup not found: $MINIO_BACKUP"
-  exit 1
-fi
 
 # Stop MinIO before restoring its data (avoid corrupted state from concurrent writes)
 docker compose -f "$COMPOSE_FILE" stop minio
@@ -189,9 +218,8 @@ echo "   ✅ MinIO restored."
 # =============================================================================
 # STEP 4: RESTART APP
 # =============================================================================
-# Start the app back up. The entrypoint will run migrations (idempotent — safe
-# to run even though we just restored, since the backup already includes the
-# migration state in the __drizzle_migrations table).
+# Start the app back up. The entrypoint runs any migrations newer than the backup
+# (the restored __drizzle_migrations table says which ones it already has).
 
 echo ""
 echo "🚀 [4/4] Restarting app..."

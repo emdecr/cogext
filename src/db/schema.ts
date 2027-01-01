@@ -114,6 +114,10 @@ export const authEventTypeEnum = pgEnum("auth_event_type", [
   "register",
   "register_blocked",
   "logout",
+  // Apple Shortcuts (see device_keys)
+  "device_key_created",
+  "device_key_revoked",
+  "capture_rejected", // /api/capture called with a missing, wrong or revoked key
 ]);
 
 // ============================================================================
@@ -620,6 +624,44 @@ export const authEvents = pgTable(
     index("auth_events_created_at_idx").on(table.createdAt),
     index("auth_events_event_type_idx").on(table.eventType),
   ]
+);
+
+// ============================================================================
+// DEVICE KEYS
+// ============================================================================
+// Keys that let an Apple Shortcut save records through POST /api/capture, which
+// can't use the session cookie. A key belongs to one user and can only add.
+//
+// Only a hash is stored; the key itself is shown once, when it's made. Revoked
+// rows are kept, so the Devices page can still say what had access and when.
+// scripts/backup.sh leaves this table's rows out, so restoring an old backup
+// can't bring a revoked key back to life.
+export const deviceKeys = pgTable(
+  "device_keys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+
+    // What the user calls it, e.g. "iPhone".
+    name: text("name").notNull(),
+
+    // SHA-256 of the key. A fast hash is fine here (unlike for passwords): the
+    // key is 32 random bytes, so there's nothing to guess.
+    keyHash: text("key_hash").notNull().unique(),
+
+    // Last 4 characters, to tell keys apart on the Devices page.
+    hint: text("hint").notNull(),
+
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [index("device_keys_user_id_idx").on(table.userId)]
 );
 
 // ============================================================================
