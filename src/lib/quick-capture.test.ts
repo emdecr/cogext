@@ -42,6 +42,22 @@ describe("splitLinkText", () => {
     );
   });
 
+  it.each([
+    ["Read (https://example.com/a)", "https://example.com/a", "Read"],
+    ["Read (https://example.com/a).", "https://example.com/a", "Read."],
+    ["(see https://example.com/a) soon", "https://example.com/a", "(see) soon"],
+    ["(https://x.org/A_(b))", "https://x.org/A_(b)", ""],
+    [
+      "See https://example.com/a. Next sentence.",
+      "https://example.com/a",
+      "See. Next sentence.",
+    ],
+    ["https://example.com/a, great read", "https://example.com/a", "great read"],
+    ["foo() https://example.com/a", "https://example.com/a", "foo()"],
+  ])("splits %j", (text, url, comment) => {
+    expect(splitLinkText(text)).toEqual({ url, comment });
+  });
+
   it("returns null without a usable URL", () => {
     expect(splitLinkText("no link here")).toBeNull();
     expect(splitLinkText("https://")).toBeNull();

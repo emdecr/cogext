@@ -71,7 +71,8 @@ function LoginForm() {
       // No param but an unsaved draft on /quick means the session ran out
       // mid-save (server actions redirect to plain /login), so go back to it.
       const requested =
-        searchParams.get("redirect") ?? (loadDraft() ? "/quick" : null);
+        searchParams.get("redirect") ??
+        (loadDraft(data.user.id) ? "/quick" : null);
       router.push(safeRedirectPath(requested));
     } catch {
       setError("Something went wrong. Please try again.");

@@ -47,7 +47,7 @@ export default async function RecordDetailPage({ params }: Props) {
   ]);
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 dark:bg-gray-950 md:p-8">
+    <div className="min-h-page bg-gray-50 p-4 dark:bg-gray-950 md:p-8">
       <div className="mx-auto max-w-6xl">
         {/* Back link */}
         <Link

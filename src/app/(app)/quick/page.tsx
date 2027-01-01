@@ -23,7 +23,7 @@ export default async function QuickPage() {
   if (!session) redirect("/login");
 
   return (
-    <div className="min-h-dvh p-4 md:p-8">
+    <div className="min-h-page p-4 md:p-8">
       <div className="mx-auto max-w-xl">
         <div className="mb-4 flex items-center justify-between gap-4">
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
@@ -37,7 +37,7 @@ export default async function QuickPage() {
           </Link>
         </div>
 
-        <QuickCapture />
+        <QuickCapture userId={session.userId} />
       </div>
 
       {/* The full form, in the same spot as on the dashboard. */}

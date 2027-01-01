@@ -106,6 +106,12 @@ body {
 @utility pl-safe {
   padding-left: var(--safe-left);
 }
+/* Full height for a page inside the (app) layout, whose wrapper already adds
+   the top and bottom insets. Plain min-h-screen would add them on top of a full
+   screen, so even a short page would scroll. */
+@utility min-h-page {
+  min-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+}
 
 /* ============================================================================
    AUTO-GROWING TEXTAREA

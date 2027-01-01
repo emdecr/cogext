@@ -18,6 +18,7 @@ import { createRecord } from "@/lib/actions/records";
 import { fetchUrlMetadata } from "@/lib/actions/url-metadata";
 import {
   EMPTY_DRAFT,
+  clearSavedDraft,
   loadDraft,
   storeDraft,
   type Draft,
@@ -28,6 +29,7 @@ import {
   splitLinkText,
   type QuickType,
 } from "@/lib/quick-capture";
+import { MAX_TEXT_LENGTH } from "@/lib/validations/records";
 
 const inputClass =
   "w-full rounded-md border border-gray-300 bg-white px-3 py-2.5 text-gray-900 placeholder:text-gray-400 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-gray-400 dark:focus:ring-gray-400";
@@ -38,7 +40,7 @@ const PLACEHOLDERS: Record<QuickType, string> = {
   quote: "The quote",
 };
 
-export default function QuickCapture() {
+export default function QuickCapture({ userId }: { userId: string }) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<{
@@ -53,14 +55,14 @@ export default function QuickCapture() {
   // Bring back an unsaved draft. In an effect because localStorage doesn't
   // exist on the server, and the first render has to match the server's.
   useEffect(() => {
-    const saved = loadDraft();
+    const saved = loadDraft(userId);
     if (saved) setDraft(saved);
-  }, []);
+  }, [userId]);
 
   function update(changes: Partial<Draft>) {
     const next = { ...draft, ...changes };
     setDraft(next);
-    storeDraft(next);
+    storeDraft(userId, next);
     setError(null);
     setSavedId(null);
   }
@@ -97,14 +99,16 @@ export default function QuickCapture() {
       }
 
       setDraft(EMPTY_DRAFT);
-      storeDraft(EMPTY_DRAFT);
+      clearSavedDraft(userId, draft);
       setSavedId(result.recordId ?? null);
       textRef.current?.focus();
     } catch {
       // The request itself failed. Offline is easy to name; anything else we
-      // can't tell apart, so offer the login link too. (An expired session
-      // usually doesn't get here: the action redirects to /login, which brings
-      // you back because there's a draft waiting.)
+      // can't tell apart, so offer the login link too. An expired session
+      // usually doesn't get here: the proxy redirects the POST to
+      // /nothing-to-see-here, Next still runs the action there, and with no
+      // session the action redirects to /login. The login page then comes back
+      // here because a draft is waiting.
       setError(
         navigator.onLine
           ? { message: "Couldn't save. Your draft is still here.", offerLogin: true }
@@ -216,8 +220,10 @@ async function saveLink({ url, comment }: { url: string; comment: string }) {
   return createRecord({
     type: "link",
     title: meta.title || undefined,
-    // Content is required, so fall back to something that's always there.
-    content: meta.description || meta.title || url,
+    // Content is required, so fall back to something that's always there. It
+    // also has a maximum, and a page can put anything in its description: cut
+    // it rather than fail on text the user never sees.
+    content: (meta.description || meta.title || url).slice(0, MAX_TEXT_LENGTH),
     sourceUrl: url,
     note: comment || undefined,
   });

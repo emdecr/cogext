@@ -19,7 +19,7 @@ import { z } from "zod";
 // real long-form prose (~16k words) while bounding request payload size — the
 // rate limiter and DB are single-instance (see CLAUDE.md), so an unbounded
 // body is a real DoS lever. Not a product limit anyone should hit in practice.
-const MAX_TEXT_LENGTH = 100_000;
+export const MAX_TEXT_LENGTH = 100_000;
 
 // The allowed record types — must match our Postgres ENUM in schema.ts.
 // This is the CANONICAL set used for validation and the shared RecordType.

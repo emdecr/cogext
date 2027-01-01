@@ -4,7 +4,7 @@
 
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DRAFT_KEY } from "@/lib/quick-draft";
+import { draftKey } from "@/lib/quick-draft";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), search: "" }));
 vi.mock("next/navigation", () => ({
@@ -27,14 +27,14 @@ async function logIn(search: string) {
 beforeEach(() => {
   nav.push.mockReset();
   localStorage.clear();
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ user: {} })));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ user: { id: "user-1" } })));
 });
 
 afterEach(() => vi.unstubAllGlobals());
 
-const saveDraft = () =>
+const saveDraft = (userId = "user-1") =>
   localStorage.setItem(
-    DRAFT_KEY,
+    draftKey(userId),
     JSON.stringify({ text: "unsaved", author: "", pickedType: null }),
   );
 
@@ -54,6 +54,11 @@ describe("after logging in", () => {
   it("returns to /quick when a draft is waiting", async () => {
     saveDraft();
     expect(await logIn("")).toBe("/quick");
+  });
+
+  it("ignores a draft another user left on this browser", async () => {
+    saveDraft("user-2");
+    expect(await logIn("")).toBe("/dashboard");
   });
 
   it("prefers an explicit redirect over the draft", async () => {

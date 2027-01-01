@@ -31,6 +31,24 @@ export function guessQuickType(text: string): QuickType {
 }
 
 /**
+ * Where a URL ends inside a sentence. Trailing punctuation belongs to the
+ * sentence, and so does a ")" with no "(" in the URL: "(see https://a.com/b)".
+ * A balanced one is part of the URL: https://en.wikipedia.org/wiki/A_(b)
+ */
+function trimSentenceEnd(url: string): string {
+  let end = url.length;
+  while (end > 0) {
+    const last = url[end - 1];
+    const kept = url.slice(0, end);
+    const unmatched =
+      last === ")" && kept.split(")").length > kept.split("(").length;
+    if (!unmatched && !/[.,;:!?'"]/.test(last)) break;
+    end--;
+  }
+  return url.slice(0, end);
+}
+
+/**
  * Split link text into the URL and whatever else was typed, which becomes the
  * record's note. Other apps often paste "Article title https://…". Returns null
  * if there's no URL.
@@ -41,12 +59,23 @@ export function splitLinkText(
   const match = text.match(/https?:\/\/\S+/i);
   if (!match) return null;
 
+  // On its own, the URL is exactly what was pasted, so leave it alone.
   const isWholeText = match[0] === text.trim();
-  // In a sentence, trailing punctuation belongs to the sentence. On its own,
-  // the URL is exactly what was pasted, so leave it alone.
-  const url = isWholeText ? match[0] : match[0].replace(/[.,;:!?'"]+$/, "");
+  const url = isWholeText ? match[0] : trimSentenceEnd(match[0]);
   if (!isHttpUrl(url)) return null;
 
-  const comment = text.replace(match[0], " ").replace(/[ \t]+/g, " ").trim();
+  let before = text.slice(0, match.index);
+  let after = text.slice(match.index! + url.length);
+
+  // Close the gap the URL leaves: no empty "()", no space before punctuation,
+  // and no punctuation left dangling at the start.
+  if (before.endsWith("(") && after.startsWith(")")) {
+    before = before.slice(0, -1);
+    after = after.slice(1);
+  }
+  if (!before.trim()) after = after.replace(/^[.,;:!?'"]+/, "");
+  else if (/^[.,;:!?)]/.test(after)) before = before.trimEnd();
+
+  const comment = (before + after).replace(/[ \t]+/g, " ").trim();
   return { url, comment };
 }

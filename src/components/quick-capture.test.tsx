@@ -17,7 +17,10 @@ vi.mock("@/lib/actions/url-metadata", () => ({
 }));
 
 import QuickCapture from "@/components/quick-capture";
-import { DRAFT_KEY } from "@/lib/quick-draft";
+import { draftKey } from "@/lib/quick-draft";
+import { MAX_TEXT_LENGTH } from "@/lib/validations/records";
+
+const DRAFT_KEY = draftKey("user-1");
 
 const textBox = () => screen.getByLabelText("Text");
 const typeButton = (name: string) => screen.getByRole("button", { name });
@@ -34,7 +37,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("QuickCapture", () => {
   it("saves a note, then clears the box and links to the record", async () => {
-    render(<QuickCapture />);
+    render(<QuickCapture userId="user-1" />);
     await userEvent.type(textBox(), "a thought");
     await save();
 
@@ -51,7 +54,7 @@ describe("QuickCapture", () => {
 
   it("switches to Link for a bare URL and saves what the lookup found", async () => {
     mockFetchUrlMetadata.mockResolvedValue({ title: "Title", description: "About" });
-    render(<QuickCapture />);
+    render(<QuickCapture userId="user-1" />);
     await userEvent.click(textBox());
     await userEvent.paste("https://example.com/a");
     expect(typeButton("link")).toHaveAttribute("aria-pressed", "true");
@@ -68,7 +71,7 @@ describe("QuickCapture", () => {
 
   it("still saves a link when the lookup fails, using the URL as content", async () => {
     mockFetchUrlMetadata.mockRejectedValue(new Error("network"));
-    render(<QuickCapture />);
+    render(<QuickCapture userId="user-1" />);
     await userEvent.click(textBox());
     await userEvent.paste("https://example.com/a");
     await save();
@@ -77,8 +80,43 @@ describe("QuickCapture", () => {
     );
   });
 
+  it("cuts a fetched description that's over the content limit", async () => {
+    mockFetchUrlMetadata.mockResolvedValue({
+      title: "Title",
+      description: "x".repeat(MAX_TEXT_LENGTH + 1),
+    });
+    render(<QuickCapture userId="user-1" />);
+    await userEvent.click(textBox());
+    await userEvent.paste("https://example.com/a");
+    await save();
+    expect(mockCreateRecord.mock.calls[0][0].content).toHaveLength(MAX_TEXT_LENGTH);
+  });
+
+  it("doesn't clear a draft another tab wrote during the save", async () => {
+    const other = JSON.stringify({ text: "other tab", author: "", pickedType: null });
+    mockCreateRecord.mockImplementationOnce(async () => {
+      localStorage.setItem(DRAFT_KEY, other);
+      return { success: true, recordId: "r" };
+    });
+    render(<QuickCapture userId="user-1" />);
+    await userEvent.type(textBox(), "this tab");
+    await save();
+    await screen.findByRole("link", { name: "View it" });
+    expect(textBox()).toHaveValue("");
+    expect(localStorage.getItem(DRAFT_KEY)).toBe(other);
+  });
+
+  it("doesn't show a draft another user left on this browser", () => {
+    localStorage.setItem(
+      draftKey("user-2"),
+      JSON.stringify({ text: "private", author: "", pickedType: null }),
+    );
+    render(<QuickCapture userId="user-1" />);
+    expect(textBox()).toHaveValue("");
+  });
+
   it("keeps a type picked by hand", async () => {
-    render(<QuickCapture />);
+    render(<QuickCapture userId="user-1" />);
     await userEvent.click(typeButton("note"));
     await userEvent.click(textBox());
     await userEvent.paste("https://example.com/a");
@@ -86,7 +124,7 @@ describe("QuickCapture", () => {
   });
 
   it("asks for a URL when Link is picked without one", async () => {
-    render(<QuickCapture />);
+    render(<QuickCapture userId="user-1" />);
     await userEvent.click(typeButton("link"));
     await userEvent.type(textBox(), "example");
     await save();
@@ -95,7 +133,7 @@ describe("QuickCapture", () => {
   });
 
   it("sends the author with a quote", async () => {
-    render(<QuickCapture />);
+    render(<QuickCapture userId="user-1" />);
     await userEvent.click(typeButton("quote"));
     await userEvent.type(textBox(), "Words");
     await userEvent.type(screen.getByLabelText("Author"), "Someone");
@@ -109,7 +147,7 @@ describe("QuickCapture", () => {
 
   it("keeps the draft and offers login when the request fails", async () => {
     mockCreateRecord.mockRejectedValueOnce(new Error("unexpected response"));
-    render(<QuickCapture />);
+    render(<QuickCapture userId="user-1" />);
     await userEvent.type(textBox(), "keep me");
     await save();
 
@@ -124,7 +162,7 @@ describe("QuickCapture", () => {
   it("says so when offline", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     mockCreateRecord.mockRejectedValueOnce(new Error("Failed to fetch"));
-    render(<QuickCapture />);
+    render(<QuickCapture userId="user-1" />);
     await userEvent.type(textBox(), "keep me");
     await save();
     expect(await screen.findByRole("alert")).toHaveTextContent(/offline/);
@@ -137,7 +175,7 @@ describe("QuickCapture", () => {
       error: "Please fix the errors below",
       fieldErrors: { content: ["Content is too long"] },
     });
-    render(<QuickCapture />);
+    render(<QuickCapture userId="user-1" />);
     await userEvent.type(textBox(), "x");
     await save();
     expect(await screen.findByRole("alert")).toHaveTextContent("Content is too long");
@@ -148,13 +186,13 @@ describe("QuickCapture", () => {
       DRAFT_KEY,
       JSON.stringify({ text: "earlier", author: "", pickedType: "quote" }),
     );
-    const { unmount } = render(<QuickCapture />);
+    const { unmount } = render(<QuickCapture userId="user-1" />);
     await waitFor(() => expect(textBox()).toHaveValue("earlier"));
     expect(typeButton("quote")).toHaveAttribute("aria-pressed", "true");
     unmount();
 
     localStorage.setItem(DRAFT_KEY, "{not json");
-    render(<QuickCapture />);
+    render(<QuickCapture userId="user-1" />);
     expect(textBox()).toHaveValue("");
   });
 });
