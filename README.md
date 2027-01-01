@@ -153,7 +153,7 @@ npm run test:coverage
 
 ### On the iPhone
 
-Open your site in Safari, log in, then **Share → Add to Home Screen**. The icon opens a full-screen **Quick add** page for notes, links and quotes. Expect to log in once inside the installed app; after that you stay logged in for 30 days from your last visit (up to 180 days). It needs a connection: if a save fails, your draft is kept.
+Open your site in Safari, log in, then **Share → Add to Home Screen**. The icon opens a full-screen **Quick add** page for notes, links, quotes and photos. Expect to log in once inside the installed app; after that you stay logged in for 30 days from your last visit (up to 180 days). It needs a connection: if a save fails, your draft is kept (a photo only while the page stays open). Photos can be up to 10MB and GIFs 5MB; if you run your own nginx, allow at least 12MB.
 
 To save from other apps' share sheet, with Siri or from the Action Button, open **Quick add → set up Shortcuts** (`/devices`). Make a key there and follow the steps to build the Shortcut. A key can add records but not read them, and you can revoke it at any time.
 

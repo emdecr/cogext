@@ -23,21 +23,6 @@
 
 import { config } from "@/lib/config";
 
-// -----------------------------------------------------------------------------
-// Shared constants (used by the upload API route for validation)
-// -----------------------------------------------------------------------------
-
-// Maximum file size in bytes (5MB). Enforced at the API route boundary.
-export const MAX_FILE_SIZE = 5 * 1024 * 1024;
-
-// Allowed image MIME types.
-export const ALLOWED_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-];
-
 // =============================================================================
 // LOCAL BACKEND
 // =============================================================================

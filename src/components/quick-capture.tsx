@@ -7,7 +7,8 @@
 //
 // The one promise here is that a failed save never loses what you typed. Phones
 // drop connections and sessions expire, so the draft goes to localStorage on
-// every change and is only cleared once the server confirms the save.
+// every change and is only cleared once the server confirms the save. A photo is
+// too big for localStorage, so it only survives while the page stays open.
 // ============================================================================
 
 "use client";
@@ -23,10 +24,12 @@ import {
   storeDraft,
   type Draft,
 } from "@/lib/quick-draft";
+import { IMAGE_ACCEPT, imageProblem } from "@/lib/image-limits";
 import {
   QUICK_TYPES,
   guessQuickType,
   linkRecord,
+  photoRecord,
   splitLinkText,
   type QuickType,
 } from "@/lib/quick-capture";
@@ -40,6 +43,9 @@ const PLACEHOLDERS: Record<QuickType, string> = {
   quote: "The quote",
 };
 
+// `path` is set once it's uploaded, so a retry doesn't upload it twice.
+type Photo = { file: File; preview: string; path?: string };
+
 export default function QuickCapture({ userId }: { userId: string }) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [isSaving, setIsSaving] = useState(false);
@@ -48,7 +54,9 @@ export default function QuickCapture({ userId }: { userId: string }) {
     offerLogin?: boolean;
   } | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<Photo | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   const type = draft.pickedType ?? guessQuickType(draft.text);
 
@@ -58,6 +66,28 @@ export default function QuickCapture({ userId }: { userId: string }) {
     const saved = loadDraft(userId);
     if (saved) setDraft(saved);
   }, [userId]);
+
+  // Free the preview when the photo changes or the page closes.
+  const preview = photo?.preview;
+  useEffect(() => {
+    if (preview) return () => URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  function handlePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    // Reset so picking the same photo again still fires onChange.
+    e.target.value = "";
+    if (!file) return;
+
+    setSavedId(null);
+    const problem = imageProblem(file.type, file.size);
+    if (problem) {
+      setError({ message: problem });
+      return;
+    }
+    setError(null);
+    setPhoto({ file, preview: URL.createObjectURL(file) });
+  }
 
   function update(changes: Partial<Draft>) {
     const next = { ...draft, ...changes };
@@ -70,10 +100,10 @@ export default function QuickCapture({ userId }: { userId: string }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const text = draft.text.trim();
-    if (!text || isSaving) return;
+    if ((!text && !photo) || isSaving) return;
 
-    const link = type === "link" ? splitLinkText(text) : null;
-    if (type === "link" && !link) {
+    const link = !photo && type === "link" ? splitLinkText(text) : null;
+    if (!photo && type === "link" && !link) {
       setError({ message: "Add a link that starts with http:// or https://" });
       return;
     }
@@ -81,14 +111,29 @@ export default function QuickCapture({ userId }: { userId: string }) {
     setError(null);
     setIsSaving(true);
     try {
-      const result = link
-        ? await saveLink(link)
-        : await createRecord({
-            type,
-            content: text,
-            sourceAuthor:
-              type === "quote" ? draft.author.trim() || undefined : undefined,
-          });
+      let result;
+      if (photo) {
+        let path = photo.path;
+        if (!path) {
+          const upload = await uploadPhoto(photo.file);
+          if ("error" in upload) {
+            setError(upload.error);
+            return;
+          }
+          path = upload.path;
+          setPhoto({ ...photo, path });
+        }
+        result = await createRecord(photoRecord(path, text));
+      } else if (link) {
+        result = await saveLink(link);
+      } else {
+        result = await createRecord({
+          type,
+          content: text,
+          sourceAuthor:
+            type === "quote" ? draft.author.trim() || undefined : undefined,
+        });
+      }
 
       if (!result.success) {
         // "Please fix the errors below" has nothing below it here, so show the
@@ -98,6 +143,7 @@ export default function QuickCapture({ userId }: { userId: string }) {
         return;
       }
 
+      setPhoto(null);
       setDraft(EMPTY_DRAFT);
       clearSavedDraft(userId, draft);
       setSavedId(result.recordId ?? null);
@@ -111,7 +157,12 @@ export default function QuickCapture({ userId }: { userId: string }) {
       // here because a draft is waiting.
       setError(
         navigator.onLine
-          ? { message: "Couldn't save. Your draft is still here.", offerLogin: true }
+          ? {
+              message: "Couldn't save. Your draft is still here.",
+              // Leaving the page would lose a photo. If the session did expire,
+              // trying again says so (see uploadPhoto).
+              offerLogin: !photo,
+            }
           : { message: "You're offline. Your draft is still here." },
       );
     } finally {
@@ -121,24 +172,64 @@ export default function QuickCapture({ userId }: { userId: string }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="flex gap-2" role="group" aria-label="Type">
-        {QUICK_TYPES.map((t) => (
+      <input
+        ref={photoInputRef}
+        type="file"
+        aria-label="Photo file"
+        accept={IMAGE_ACCEPT}
+        onChange={handlePhoto}
+        disabled={isSaving}
+        className="hidden"
+      />
+
+      {photo ? (
+        <div className="relative">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={photo.preview}
+            alt="Photo to save"
+            className="max-h-64 w-full rounded-md border border-gray-200 bg-gray-100 object-contain dark:border-gray-700 dark:bg-gray-900"
+          />
           <button
-            key={t}
             type="button"
             disabled={isSaving}
-            aria-pressed={type === t}
-            onClick={() => update({ pickedType: t })}
-            className={`rounded-full px-4 py-2 text-sm capitalize transition-colors ${
-              type === t
-                ? "bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900"
-                : "bg-gray-200 text-gray-600 hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
-            }`}
+            onClick={() => {
+              setPhoto(null);
+              setError(null);
+            }}
+            className="absolute right-2 top-2 rounded-full bg-black/60 px-4 py-2 text-sm text-white hover:bg-black/80 disabled:opacity-50"
           >
-            {t}
+            Remove photo
           </button>
-        ))}
-      </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Type">
+          {QUICK_TYPES.map((t) => (
+            <button
+              key={t}
+              type="button"
+              disabled={isSaving}
+              aria-pressed={type === t}
+              onClick={() => update({ pickedType: t })}
+              className={`rounded-full px-4 py-2 text-sm capitalize transition-colors ${
+                type === t
+                  ? "bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900"
+                  : "bg-gray-200 text-gray-600 hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => photoInputRef.current?.click()}
+            className="rounded-full bg-gray-200 px-4 py-2 text-sm text-gray-600 transition-colors hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+          >
+            Photo
+          </button>
+        </div>
+      )}
 
       {/* readOnly rather than disabled while saving: disabling a focused field
           closes the phone's keyboard. The height is a min-h class because
@@ -149,11 +240,11 @@ export default function QuickCapture({ userId }: { userId: string }) {
         value={draft.text}
         onChange={(e) => update({ text: e.target.value })}
         readOnly={isSaving}
-        placeholder={PLACEHOLDERS[type]}
+        placeholder={photo ? "Add a note (optional)" : PLACEHOLDERS[type]}
         className={`${inputClass} autogrow min-h-36 max-h-[50dvh]`}
       />
 
-      {type === "quote" && (
+      {!photo && type === "quote" && (
         <input
           aria-label="Author"
           value={draft.author}
@@ -188,7 +279,7 @@ export default function QuickCapture({ userId }: { userId: string }) {
       <div className="flex items-center gap-4">
         <button
           type="submit"
-          disabled={isSaving || !draft.text.trim()}
+          disabled={isSaving || (!draft.text.trim() && !photo)}
           className="rounded-md bg-gray-900 px-6 py-3 text-sm font-medium text-white hover:bg-gray-700 disabled:opacity-50 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-300"
         >
           {isSaving ? "Saving..." : "Save"}
@@ -218,4 +309,33 @@ async function saveLink({ url, comment }: { url: string; comment: string }) {
   }));
 
   return createRecord(linkRecord(url, meta, comment));
+}
+
+async function uploadPhoto(
+  file: File,
+): Promise<
+  { path: string } | { error: { message: string; offerLogin?: boolean } }
+> {
+  const body = new FormData();
+  body.append("file", file);
+  // Throws if the connection drops; handleSubmit deals with that.
+  const res = await fetch("/api/upload", { method: "POST", body });
+  // Not every error is ours or JSON: nginx answers 413 with an HTML page.
+  const data = await res.json().catch(() => null);
+  if (res.ok && data?.path) return { path: data.path };
+
+  if (res.status === 401) {
+    return {
+      error: {
+        message: "You've been logged out. Your note is kept, but you'll need to pick the photo again.",
+        offerLogin: true,
+      },
+    };
+  }
+  if (res.status === 413) {
+    return { error: { message: "That photo is too big for the server." } };
+  }
+  return {
+    error: { message: data?.error || "Couldn't upload the photo. Try again." },
+  };
 }

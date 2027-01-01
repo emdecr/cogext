@@ -32,6 +32,7 @@ export interface CompressedImage {
 /**
  * Compress an image buffer for storage.
  *
+ * - Turns the pixels upright (phones store a sideways photo plus a "rotate" tag)
  * - Resizes to fit within 1600x1600 (maintains aspect ratio, never enlarges)
  * - Converts to WebP at quality 80
  * - GIFs pass through unmodified (sharp would flatten animated frames)
@@ -47,6 +48,10 @@ export async function compressImage(
   }
 
   const compressed = await sharp(buffer)
+    // With no angle, rotate() applies the photo's EXIF orientation. It's needed
+    // because the output drops all metadata: without this, portrait phone photos
+    // come out sideways. (Dropping it also removes the photo's GPS location.)
+    .rotate()
     // fit: "inside" scales down to fit within the box, maintaining aspect ratio.
     // withoutEnlargement: true means a 800px image stays 800px (no upscaling).
     .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })

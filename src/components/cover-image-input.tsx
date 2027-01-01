@@ -21,11 +21,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePreventWindowFileDrop } from "@/hooks/use-prevent-window-file-drop";
-
-// Kept in sync with the image-type dropzone in create-record-form.tsx.
-// (Server-side /api/upload re-validates type + magic bytes + size regardless.)
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-const MAX_BYTES = 5 * 1024 * 1024;
+import { IMAGE_ACCEPT, MAX_IMAGE_MB, imageProblem } from "@/lib/image-limits";
 
 export function CoverImageInput({
   existingUrl,
@@ -66,12 +62,10 @@ export function CoverImageInput({
   const Noun = noun.charAt(0).toUpperCase() + noun.slice(1);
 
   function acceptFile(selected: File) {
-    if (!ALLOWED_TYPES.includes(selected.type)) {
-      onError("Please select a JPEG, PNG, GIF, or WebP image");
-      return;
-    }
-    if (selected.size > MAX_BYTES) {
-      onError(`${Noun} image must be under 5MB`);
+    // The server checks again in /api/upload.
+    const problem = imageProblem(selected.type, selected.size);
+    if (problem) {
+      onError(problem);
       return;
     }
     onSelect(selected);
@@ -133,7 +127,7 @@ export function CoverImageInput({
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png,image/gif,image/webp"
+        accept={IMAGE_ACCEPT}
         onChange={handleSelect}
         disabled={disabled}
         className="sr-only"
@@ -194,7 +188,7 @@ export function CoverImageInput({
               : `Add a ${noun} image, or drag and drop`}
           </span>
           <span className="mt-1 text-xs text-gray-400">
-            JPEG, PNG, GIF, or WebP • Max 5MB
+            JPEG, PNG, GIF, or WebP • Max {MAX_IMAGE_MB}MB
           </span>
         </button>
       )}

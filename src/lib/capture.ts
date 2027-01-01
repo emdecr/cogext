@@ -12,6 +12,9 @@
 // send empty strings for blanks and "Note" from a menu, so both are accepted.
 // Without a type: a URL (in either field) makes a link, anything else a note.
 //
+// A photo comes as a form instead of JSON, with the file in "photo" and the
+// same fields beside it. Its text becomes the caption; "type" is ignored.
+//
 // Error messages are shown or spoken by the Shortcut, so they're sentences.
 // ============================================================================
 
@@ -52,19 +55,19 @@ const bodySchema = z.object({
   note: field,
 });
 
+const badField = (error: z.ZodError) => {
+  const name = error.issues[0].path[0];
+  if (name === undefined) return "Send a JSON dictionary with text or a url.";
+  return name === "type"
+    ? "The type must be note, link or quote."
+    : `"${String(name)}" must be text.`;
+};
+
 const fail = (message: string): CaptureResult => ({ ok: false, message });
 
 export function parseCapture(body: unknown): CaptureResult {
   const parsed = bodySchema.safeParse(body);
-  if (!parsed.success) {
-    const name = parsed.error.issues[0].path[0];
-    if (name === undefined) return fail("Send a JSON dictionary with text or a url.");
-    return fail(
-      name === "type"
-        ? "The type must be note, link or quote."
-        : `"${String(name)}" must be text.`,
-    );
-  }
+  if (!parsed.success) return fail(badField(parsed.error));
 
   const { text, url, author, note } = parsed.data;
   if (!text && !url) return fail("There was nothing to save.");
@@ -99,5 +102,22 @@ export function parseCapture(body: unknown): CaptureResult {
         note,
       },
     },
+  };
+}
+
+/** The fields sent beside a photo. */
+export function parsePhotoFields(
+  body: unknown,
+):
+  | { ok: true; caption: string; url?: string; author?: string }
+  | { ok: false; message: string } {
+  const parsed = bodySchema.omit({ type: true }).safeParse(body);
+  if (!parsed.success) return { ok: false, message: badField(parsed.error) };
+  const { text, note, url, author } = parsed.data;
+  return {
+    ok: true,
+    caption: [text, note].filter(Boolean).join("\n\n"),
+    url,
+    author,
   };
 }

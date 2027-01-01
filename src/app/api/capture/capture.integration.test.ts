@@ -3,19 +3,22 @@
 // ============================================================================
 //
 // Real Postgres, real keys, real saveRecord(). Mocked: the AI calls, the link
-// lookup (network), next/cache and the session. getSession() throws, because a
+// lookup (network), file storage, next/cache and the session. getSession() throws, because a
 // Shortcut has no session: if anything on this path reads it, including the
 // background tagging, these tests fail.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { NextRequest } from "next/server";
+import sharp from "sharp";
 
 import { db } from "@/db";
 import { authEvents, deviceKeys, records, recordTags, tags, users } from "@/db/schema";
 
 const mocks = vi.hoisted(() => ({
   generateTags: vi.fn(async (): Promise<string[]> => []),
+  saveBuffer: vi.fn(async () => "/uploads/a.webp"),
+  deleteFile: vi.fn(async () => {}),
   getSession: vi.fn(async () => {
     throw new Error("the capture path must not read the session");
   }),
@@ -26,7 +29,11 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/ai", () => ({
   getLLMProvider: vi.fn(async () => ({ generateTags: mocks.generateTags })),
 }));
-vi.mock("@/lib/ai/analyze-image", () => ({ analyzeImage: vi.fn() }));
+vi.mock("@/lib/ai/analyze-image", () => ({ analyzeImage: vi.fn(async () => null) }));
+vi.mock("@/lib/storage", () => ({
+  saveBuffer: mocks.saveBuffer,
+  deleteFile: mocks.deleteFile,
+}));
 vi.mock("@/lib/ai/embed-record", () => ({ embedRecord: vi.fn(async () => {}) }));
 vi.mock("@/lib/ai/usage", () => ({ logAiOutcome: vi.fn() }));
 vi.mock("@/lib/url-metadata-fetch", () => ({
@@ -219,6 +226,76 @@ describe("POST /api/capture", () => {
     expect((await sendWithKey({ text: "" })).status).toBe(400);
     expect((await sendWithKey({ text: "x".repeat(100_001) })).status).toBe(400);
     expect((await sendWithKey({ text: "x".repeat(600_000) })).status).toBe(413);
+  });
+});
+
+describe("POST /api/capture with a photo", () => {
+  const jpeg = () =>
+    sharp({ create: { width: 40, height: 20, channels: 3, background: "red" } })
+      .jpeg()
+      .toBuffer();
+
+  function sendForm(fields: [string, string | Buffer][], k = key) {
+    const form = new FormData();
+    for (const [name, value] of fields) {
+      // No type on the file: Shortcuts can't be relied on to send one.
+      if (typeof value === "string") form.append(name, value);
+      else form.append(name, new Blob([new Uint8Array(value)]), "photo");
+    }
+    return POST(
+      new NextRequest("http://localhost/api/capture", {
+        method: "POST",
+        headers: { "x-real-ip": ip, "user-agent": userAgent, authorization: `Bearer ${k}` },
+        body: form,
+      }),
+    );
+  }
+
+  beforeEach(() => {
+    mocks.saveBuffer.mockClear();
+    mocks.deleteFile.mockClear();
+  });
+
+  it("saves it with the text as the note", async () => {
+    const res = await sendForm([["photo", await jpeg()], ["text", `cap ${suffix}`]]);
+    expect(await res.json()).toEqual({ ok: true, message: "Photo saved." });
+    expect(res.status).toBe(201);
+    const saved = (await recordsOf(ownerId)).find((r) => r.note === `cap ${suffix}`);
+    expect(saved).toMatchObject({
+      type: "image",
+      content: "Image",
+      imagePath: "/uploads/a.webp",
+    });
+    expect(mocks.saveBuffer).toHaveBeenCalledWith(expect.anything(), "webp", "image/webp");
+  });
+
+  it("takes a form without a photo too", async () => {
+    const res = await sendForm([["text", "from a form"], ["photo", ""]]);
+    expect(await res.json()).toEqual({ ok: true, message: "Note saved." });
+  });
+
+  it("explains what it can't use, and stores nothing", async () => {
+    const heic = Buffer.from("\0\0\0\x18ftypheic\0\0\0\0", "latin1");
+    const photo = await jpeg();
+    for (const [fields, status, message] of [
+      [[["photo", heic]], 400, /Convert it to JPEG/],
+      [[["photo", Buffer.from("hello")]], 400, /isn't a JPEG/],
+      [[["photo", "a path"]], 400, /type to File/],
+      [[["photo", photo], ["photo", photo]], 400, /one photo at a time/],
+      [[["photo", Buffer.alloc(11 * 1024 * 1024)]], 413, /up to 10MB/],
+    ] as [[string, string | Buffer][], number, RegExp][]) {
+      const res = await sendForm(fields);
+      expect((await res.json()).message).toMatch(message);
+      expect(res.status).toBe(status);
+    }
+    expect((await sendForm([["photo", photo]], `cgx_${"B".repeat(43)}`)).status).toBe(401);
+    expect(mocks.saveBuffer).not.toHaveBeenCalled();
+  });
+
+  it("removes the stored photo if the record is refused", async () => {
+    const res = await sendForm([["photo", await jpeg()], ["url", "not a url"]]);
+    expect(res.status).toBe(400);
+    expect(mocks.deleteFile).toHaveBeenCalledWith("/uploads/a.webp");
   });
 });
 
