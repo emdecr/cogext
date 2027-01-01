@@ -376,6 +376,8 @@ if [[ "$DRY_RUN" == "false" ]]; then
   #   --clean      include DROP statements before CREATE (safe for restore)
   #   --if-exists  makes DROP statements non-fatal if table doesn't exist
   #   --format=plain  plain SQL (readable, portable, restorable with psql)
+  #   --exclude-table-data  keep the device_keys table but not its rows, so
+  #                restoring an old backup can't un-revoke a Shortcut's key
   docker compose \
     -f "$COMPOSE_FILE" \
     exec -T db \
@@ -385,6 +387,7 @@ if [[ "$DRY_RUN" == "false" ]]; then
       --clean \
       --if-exists \
       --format=plain \
+      --exclude-table-data=public.device_keys \
       "$POSTGRES_DB" \
   | gzip -9 > "$POSTGRES_BACKUP"
 

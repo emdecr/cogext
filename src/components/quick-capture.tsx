@@ -26,10 +26,10 @@ import {
 import {
   QUICK_TYPES,
   guessQuickType,
+  linkRecord,
   splitLinkText,
   type QuickType,
 } from "@/lib/quick-capture";
-import { MAX_TEXT_LENGTH } from "@/lib/validations/records";
 
 const inputClass =
   "w-full rounded-md border border-gray-300 bg-white px-3 py-2.5 text-gray-900 placeholder:text-gray-400 focus:border-gray-500 focus:outline-none focus:ring-1 focus:ring-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-500 dark:focus:border-gray-400 dark:focus:ring-gray-400";
@@ -217,14 +217,5 @@ async function saveLink({ url, comment }: { url: string; comment: string }) {
     description: null,
   }));
 
-  return createRecord({
-    type: "link",
-    title: meta.title || undefined,
-    // Content is required, so fall back to something that's always there. It
-    // also has a maximum, and a page can put anything in its description: cut
-    // it rather than fail on text the user never sees.
-    content: (meta.description || meta.title || url).slice(0, MAX_TEXT_LENGTH),
-    sourceUrl: url,
-    note: comment || undefined,
-  });
+  return createRecord(linkRecord(url, meta, comment));
 }

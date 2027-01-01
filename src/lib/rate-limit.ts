@@ -236,3 +236,17 @@ export function rateLimitResponse(result: RateLimitResult): NextResponse {
     }
   );
 }
+
+// Saves through POST /api/capture, per device key. Each one costs a Claude and a
+// Voyage call, so this also caps the bill for a Shortcut stuck in a loop.
+export const captureLimiter = createRateLimiter({
+  limit: 60,          // 60 saves...
+  window: 60 * 60,    // ...per hour per key
+});
+
+// Bad device keys, per IP. Guessing a key is hopeless (256 bits); this is so
+// someone trying can't fill the auth log.
+export const badDeviceKeyLimiter = createRateLimiter({
+  limit: 10,          // 10 bad keys...
+  window: 15 * 60,    // ...per 15 minutes per IP
+});
