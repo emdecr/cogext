@@ -196,3 +196,87 @@ describe("QuickCapture", () => {
     expect(textBox()).toHaveValue("");
   });
 });
+
+describe("QuickCapture photos", () => {
+  const mockFetch = vi.fn();
+  const jpeg = (name = "a.jpg") => new File(["x"], name, { type: "image/jpeg" });
+  const pick = (file: File) =>
+    userEvent.upload(screen.getByLabelText("Photo file"), file, { applyAccept: false });
+  const respond = (status: number, body: string) =>
+    mockFetch.mockResolvedValueOnce(new Response(body, { status }));
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+    vi.stubGlobal("fetch", mockFetch);
+    URL.createObjectURL = vi.fn(() => "blob:preview");
+    URL.revokeObjectURL = vi.fn();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("uploads the photo and saves the text as its note", async () => {
+    respond(200, JSON.stringify({ path: "/uploads/a.webp" }));
+    render(<QuickCapture userId="user-1" />);
+    await pick(jpeg());
+    await userEvent.type(textBox(), "the garden");
+    await save();
+
+    expect(mockFetch).toHaveBeenCalledWith("/api/upload", expect.objectContaining({ method: "POST" }));
+    expect(mockCreateRecord).toHaveBeenCalledWith({
+      type: "image",
+      content: "Image",
+      imagePath: "/uploads/a.webp",
+      note: "the garden",
+    });
+    expect(await screen.findByRole("link", { name: "View it" })).toBeInTheDocument();
+    expect(screen.queryByAltText("Photo to save")).not.toBeInTheDocument();
+  });
+
+  it("saves a photo with no text", async () => {
+    respond(200, JSON.stringify({ path: "/uploads/a.webp" }));
+    render(<QuickCapture userId="user-1" />);
+    await pick(jpeg());
+    await save();
+    expect(mockCreateRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "image", note: undefined }),
+    );
+  });
+
+  it("keeps the photo after a failed save and doesn't upload it twice", async () => {
+    respond(200, JSON.stringify({ path: "/uploads/a.webp" }));
+    mockCreateRecord.mockRejectedValueOnce(new Error("network"));
+    render(<QuickCapture userId="user-1" />);
+    await pick(jpeg());
+    await save();
+    expect(await screen.findByRole("alert")).toHaveTextContent("still here");
+    expect(screen.queryByText("log in again")).not.toBeInTheDocument();
+    expect(screen.getByAltText("Photo to save")).toBeInTheDocument();
+
+    await save();
+    expect(mockCreateRecord).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [401, "{}", "logged out"],
+    [413, "<html>Request Entity Too Large</html>", "too big for the server"],
+    [400, JSON.stringify({ error: "That image looks damaged" }), "looks damaged"],
+    [502, "<html></html>", "Couldn't upload"],
+  ])("explains a %i from the upload", async (status, body, message) => {
+    respond(status, body);
+    render(<QuickCapture userId="user-1" />);
+    await pick(jpeg());
+    await save();
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(mockCreateRecord).not.toHaveBeenCalled();
+  });
+
+  it("refuses a file it can't use, and can remove a photo", async () => {
+    render(<QuickCapture userId="user-1" />);
+    await pick(new File(["x"], "a.heic", { type: "image/heic" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("JPEG");
+
+    await pick(jpeg());
+    await userEvent.click(screen.getByRole("button", { name: "Remove photo" }));
+    expect(typeButton("note")).toHaveAttribute("aria-pressed", "true");
+  });
+});

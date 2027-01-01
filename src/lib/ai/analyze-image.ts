@@ -48,7 +48,7 @@ import { modelFor } from "@/lib/ai/model-settings";
 // ============================================================================
 // Claude's vision API accepts these MIME types. We derive the MIME type from
 // the file extension so we don't have to re-read the file header.
-// These match the ALLOWED_TYPES in src/lib/storage/index.ts.
+// These match IMAGE_TYPES in src/lib/image-limits.ts.
 //
 // The Anthropic SDK's ImageBlockParam.source is a union of Base64ImageSource
 // and URLImageSource. The media_type field only exists on Base64ImageSource,
@@ -176,8 +176,8 @@ export async function analyzeImage(
   // are embedded directly in the API request payload.
   //
   // Base64 encoding inflates size by ~33% (3 bytes → 4 chars), so a 1MB
-  // image becomes ~1.3MB in the request. Claude's limit is 20MB, so our
-  // 5MB upload cap gives us plenty of headroom.
+  // image becomes ~1.3MB in the request. Stored photos are resized WebPs,
+  // well under Claude's limit; only GIFs are sent as uploaded.
   const base64Data = buffer.toString("base64");
 
   // One ai_usage row per call (when there's a userId to attribute it to).

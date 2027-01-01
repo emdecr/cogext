@@ -16,6 +16,7 @@ import { revokeDeviceKeyAction } from "@/lib/actions/device-keys";
 import { getSession } from "@/lib/auth/session";
 import { formatRelative, formatUtc } from "@/lib/backups/parse";
 import { listDeviceKeys } from "@/lib/device-keys";
+import { MAX_IMAGE_MB } from "@/lib/image-limits";
 
 export const metadata: Metadata = { title: "Devices · CogExt" };
 
@@ -188,6 +189,34 @@ export default async function DevicesPage() {
               <b>Settings → Action Button → Shortcut</b>.
             </li>
           </ol>
+        </section>
+
+        <section className={card}>
+          <h2 className={heading}>Save photo (share sheet)</h2>
+          <ol className={steps}>
+            <li>
+              Duplicate <b>Save to CogExt</b>, name it <b>Save photo</b>, and set
+              it to receive only <b>Images</b>.
+            </li>
+            <li>
+              Add <b>Convert Image</b> as the first action, set to <b>JPEG</b>.
+              iPhone photos are often HEIC, which CogExt can&apos;t read.
+            </li>
+            <li>
+              In <b>Get Contents of URL</b>, change <b>Request Body</b> to Form.
+              Add a <b>File</b> field named <code className={code}>photo</code>,
+              with <b>Converted Image</b> as its value.
+            </li>
+            <li>
+              To add a caption, put <b>Ask for Input</b> before{" "}
+              <b>Get Contents of URL</b>, and use its answer in a <b>Text</b>{" "}
+              field named <code className={code}>text</code>.
+            </li>
+          </ol>
+          <p className="mt-3">
+            Share one photo at a time, up to {MAX_IMAGE_MB}MB. If one is too big,
+            add <b>Resize Image</b> after the convert step.
+          </p>
         </section>
 
         <section className={card}>

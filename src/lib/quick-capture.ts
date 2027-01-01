@@ -4,7 +4,7 @@
 //
 // The pure parts of quick capture, shared by the /quick page and the Shortcuts
 // endpoint (/api/capture): what type is this text, how does a pasted link split
-// into a URL and a comment, and what does a saved link contain. No React and no
+// into a URL and a comment, and what does a saved link or photo contain. No React and no
 // I/O, so it's unit-tested directly (quick-capture.test.ts).
 // ============================================================================
 
@@ -102,5 +102,21 @@ export function linkRecord(
     content: (meta.description || meta.title || url).slice(0, MAX_TEXT_LENGTH),
     sourceUrl: url,
     note: comment || undefined,
+  };
+}
+
+/**
+ * The record for a photo. The caption goes in the note: an image's content is
+ * replaced by the AI description, and "Image" stands in until that arrives.
+ */
+export function photoRecord(
+  imagePath: string,
+  caption?: string,
+): CreateRecordInput {
+  return {
+    type: "image",
+    content: "Image",
+    imagePath,
+    note: caption || undefined,
   };
 }

@@ -24,6 +24,7 @@ import {
 import TagInput from "@/components/tag-input";
 import ShelfFields, { type ShelfValues } from "@/components/shelf-fields";
 import { usePreventWindowFileDrop } from "@/hooks/use-prevent-window-file-drop";
+import { IMAGE_ACCEPT, MAX_IMAGE_MB, imageProblem } from "@/lib/image-limits";
 import MarkdownField from "@/components/markdown-field";
 import ConnectionPicker, {
   type PendingConnection,
@@ -128,14 +129,9 @@ export default function CreateRecordForm() {
   }, []);
 
   function acceptFile(file: File) {
-    const allowedTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-    if (!allowedTypes.includes(file.type)) {
-      setError("Please select a JPEG, PNG, GIF, or WebP image");
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Image must be under 5MB");
+    const problem = imageProblem(file.type, file.size);
+    if (problem) {
+      setError(problem);
       return;
     }
 
@@ -539,7 +535,7 @@ export default function CreateRecordForm() {
                         ref={fileInputRef}
                         id="image-file-input"
                         type="file"
-                        accept="image/jpeg,image/png,image/gif,image/webp"
+                        accept={IMAGE_ACCEPT}
                         onChange={handleFileSelect}
                         className="sr-only"
                       />
@@ -583,7 +579,7 @@ export default function CreateRecordForm() {
                               : "Click to select an image, or drag and drop"}
                           </span>
                           <span className="mt-1 text-xs text-gray-400">
-                            JPEG, PNG, GIF, or WebP • Max 5MB
+                            JPEG, PNG, GIF, or WebP • Max {MAX_IMAGE_MB}MB
                           </span>
                         </label>
                       )}
